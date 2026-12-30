@@ -20,7 +20,14 @@ scopes = ["https://www.googleapis.com/auth/youtube.force-ssl",
           "https://www.googleapis.com/auth/youtube.readonly"]
 # playlist = "PL4QDB2QvOpDmz4YHkJcPqdMBs51cSnEdo" # Prod
 playlist = "PL4QDB2QvOpDkw9d28o9uAZmOcmm2C1O2O" # Testing
-lastAuth = datetime.datetime.min       
+lastAuth = datetime.datetime.min
+DEFAULT_FILTERS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "filters.txt")
+
+
+def load_song_filters(filters_file=DEFAULT_FILTERS_FILE):
+    """Load lowercase song title filter strings from a newline-delimited file."""
+    with open(filters_file, "r", encoding="utf-8") as f:
+        return [line.strip().lower() for line in f if line.strip()]
 
 ###############
 # ERROR TYPES #
@@ -215,7 +222,7 @@ def playability(VIDEO_ID):
         print(f"Request failed with status code {response.status_code}: {response.text}")
 
 # contentDetails,status
-def get_video(videoID):
+def get_video(videoID, filters_file=DEFAULT_FILTERS_FILE):
     utils.logPrint("Gettting info about {0}".format(videoID), 0)
 
     os.environ["OAUTHLIB_INSECURE_TRANSPORT"] = "1"
@@ -230,13 +237,11 @@ def get_video(videoID):
 
     # Final round of checks to make sure song meets criteria
     songLength = isodate.parse_duration(rawData["contentDetails"]["duration"]).seconds
+    title = rawData["snippet"]["title"].lower()
+    title_filters = load_song_filters(filters_file)
     checks = (
             60 < songLength < 600,
-            "[free]" not in rawData["snippet"]["title"].lower(),
-            "type beat" not in rawData["snippet"]["title"].lower(),
-            "ost" not in rawData["snippet"]["title"].lower(),
-            "#ai" not in rawData["snippet"]["title"].lower(),
-            "ai cover" not in rawData["snippet"]["title"].lower(),
+            all(term not in title for term in title_filters),
             int(rawData["statistics"]["viewCount"]) <= 50000
         )
     if not all(checks):
